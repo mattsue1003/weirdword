@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>大腦體操 - 諧音數字排列快手</title>
+    
+    <!-- 引入 PDF 轉換套件 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        :root {
+            --primary-color: #4f46e5; /* Indigo 600 */
+            --primary-hover: #4338ca; /* Indigo 700 */
+            --dark-color: #312e81;    /* Indigo 900 */
+            --bg-color: #eef2ff;      /* Indigo 50 */
+            --accent-color: #db2777;  /* Pink 600 */
+            --card-bg: #ffffff;
+        }
+
+        /* 全局盒模型設定，確保 padding 不會撐破寬度 (對手機排版非常重要) */
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        body { 
+            font-family: "PingFang TC", "Microsoft JhengHei", Arial, sans-serif; 
+            background: var(--bg-color); 
+            margin: 0; 
+            padding: 0;
+            color: #334155;
+            -webkit-font-smoothing: antialiased; /* 讓字體更平滑 */
+        }
+        
+        .top-banner { background: var(--primary-color); height: 5px; width: 100%; }
+
+        /* --- 控制面板 --- */
+        .controls-wrapper {
+            padding: 0 15px; /* 螢幕兩側留白 */
+        }
+
+        .controls {
+            background: white; 
+            padding: 24px 30px; 
+            border-radius: 0 0 20px 20px; 
+            box-shadow: 0 10px 30px rgba(49, 46, 129, 0.08);
+            max-width: 950px; 
+            margin: 0 auto 24px auto; 
+        }
+        
+        .controls h2 { margin: 0 0 12px 0; color: var(--dark-color); font-size: 1.6rem; display: flex; align-items: center; gap: 8px;}
+
+        .designer-info {
+            background: #e0e7ff; padding: 14px 18px; border-radius: 10px; font-size: 0.95rem;
+            color: #3730a3; margin-bottom: 24px; border-left: 5px solid var(--primary-color);
+            line-height: 1.6;
+        }
+
+        .control-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+        .control-group { display: flex; flex-direction: column; }
+        label { font-weight: bold; margin-bottom: 8px; color: #475569; font-size: 0.95rem; }
+        input, select { 
+            padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 16px; 
+            background-color: #f8fafc; transition: all 0.2s;
+            /* 避免 iOS 點擊輸入框時畫面自動放大 */
+            appearance: none; -webkit-appearance: none;
+        }
+        input:focus, select:focus { 
+            outline: none; border-color: var(--primary-color); background-color: #fff;
+            box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15); 
+        }
+
+        .btn-group { grid-column: 1 / -1; display: flex; gap: 12px; margin-top: 15px; flex-wrap: wrap; }
+        button { 
+            flex: 1; min-width: 140px; padding: 15px; border: none; border-radius: 10px; 
+            font-size: 16px; font-weight: bold; cursor: pointer; color: white; 
+            transition: all 0.2s ease; display: flex; justify-content: center; align-items: center; gap: 8px;
+        }
+        button:hover { filter: brightness(1.1); transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+        button:active { transform: translateY(0); filter: brightness(0.9); } /* 點擊回饋 */
+        
+        .gen-btn { background: var(--primary-color); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.2);}
+        .print-btn { background: #475569; }
+        .pdf-btn { background: #ea580c; }
+
+        /* 訊息提示框 */
+        #msgBox {
+            display: none; padding: 14px; border-radius: 10px; margin-bottom: 20px;
+            text-align: center; font-weight: bold; font-size: 16px;
+            animation: fadeIn 0.3s ease;
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Loading 遮罩 (加入毛玻璃效果) */
+        #loadingOverlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 255, 255, 0.85); z-index: 9999; 
+            backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+            justify-content: center; align-items: center; flex-direction: column;
+        }
+        .spinner {
+            border: 6px solid #e0e7ff; border-top: 6px solid var(--primary-color);
+            border-radius: 50%; width: 60px; height: 60px; animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* --- 響應式 A4 預覽區 --- */
+        .preview-area { width: 100%; overflow-x: hidden; display: flex; flex-direction: column; align-items: center; padding-bottom: 50px; }
+        .sheet-scaler { transform-origin: top center; margin-bottom: 25px; transition: transform 0.2s ease; }
+
+        .sheet {
+            background: white; 
+            width: 210mm; 
+            height: 297mm; 
+            padding: 10mm 12mm; 
+            box-sizing: border-box; 
+            box-shadow: 0 10px 40px rgba(0,0,0,0.12); 
+            display: flex; 
+            flex-direction: column; 
+            position: relative;
+        }
+
+        .sheet-header { border-bottom: 3px double var(--primary-color); padding-bottom: 4px; margin-bottom: 12px; }
+        .sheet-title { text-align: center; font-size: 18pt; font-weight: 900; color: #0f172a; margin-bottom: 4px; letter-spacing: 2px; }
+        .sheet-info { display: flex; justify-content: space-between; font-size: 10pt; font-weight: bold; color: #334155; }
+
+        /* --- Twemoji 樣式設定 --- */
+        .twemoji {
+            object-fit: contain;
+            display: inline-block;
+        }
+        .twemoji-large {
+            width: 65%;
+            height: 65%;
+            margin-bottom: 12px; /* 留空間給下方的文字 */
+        }
+        .twemoji-small {
+            width: 85%;
+            height: 85%;
+        }
+
+        /* --- 數字實體牌卡網格 (第一頁 0-9 正方形版本) --- */
+        .number-cards-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr); 
+            grid-template-rows: repeat(4, auto);
+            gap: 15px;
+            flex-grow: 1;
+            min-height: 0;
+            align-content: start; 
+        }
+
+        .num-card-large {
+            aspect-ratio: 1 / 1; 
+            border: 3px dashed #94a3b8;
+            border-radius: 16px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: #ffffff;
+            box-shadow: 2px 2px 8px rgba(0,0,0,0.05);
+            position: relative;
+        }
+
+        .num-card-large::after {
+            content: "✂️ 剪下此卡";
+            position: absolute;
+            bottom: 10px;
+            font-size: 11pt;
+            color: #94a3b8;
+            font-weight: bold;
+        }
+
+        /* --- 橫式題目卡網格系統 (2x5 排列) --- */
+        .question-cards-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: repeat(5, 1fr);
+            gap: 15px;
+            flex-grow: 1;
+            min-height: 0;
+        }
+
+        /* 橫向單張題卡設計 */
+        .q-card {
+            border: 2px dashed #64748b;
+            border-radius: 12px;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: #ffffff;
+            position: relative;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.03);
+        }
+
+        .q-card-header {
+            position: absolute;
+            top: 6px;
+            left: 10px;
+            font-size: 10pt;
+            font-weight: bold;
+            color: #64748b;
+        }
+
+        .q-text {
+            font-size: 36pt; 
+            font-weight: 900;
+            color: var(--dark-color);
+            margin-top: 15px;
+            margin-bottom: 12px;
+            text-align: center;
+            letter-spacing: 4px;
+        }
+
+        .q-seq {
+            display: flex;
+            gap: 8px; 
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            flex-wrap: wrap;
+        }
+
+        /* 空白框 (提示玩家要排幾個數字) 改為正方形 */
+        .empty-box {
+            width: 48px; 
+            height: 48px;
+            border: 2px dashed #cbd5e1;
+            border-radius: 8px;
+            background: #f8fafc;
+        }
+
+        /* 解答實心框 改為正方形 */
+        .filled-box {
+            width: 48px;
+            height: 48px;
+            border: 2px solid #1e293b;
+            border-radius: 8px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: #f1f5f9;
+            box-shadow: 1px 1px 0px #94a3b8;
+        }
+
+        .sheet-footer { 
+            display: flex; justify-content: space-between; font-size: 8.5pt; color: #64748b; 
+            margin-top: 12px; padding-top: 6px; border-top: 1px solid #e2e8f0;
+        }
+
+        #hidden-capture { position: fixed; left: -5000px; width: 210mm; }
+
+        /* =========================================
+           手機/平板專屬排版 (Media Queries) 
+           ========================================= */
+        @media screen and (max-width: 768px) {
+            .controls {
+                padding: 20px 15px; /* 縮小手機版內距 */
+                border-radius: 0 0 16px 16px;
+            }
+            .controls h2 {
+                font-size: 1.4rem;
+            }
+            .designer-info {
+                font-size: 0.9rem;
+                padding: 12px 14px;
+                margin-bottom: 18px;
+            }
+            .btn-group {
+                flex-direction: column; /* 按鈕垂直排列 */
+                gap: 10px;
+            }
+            button {
+                width: 100%; /* 手機上按鈕滿版，方便觸控 */
+                padding: 14px;
+            }
+            /* 調整預覽區寬度計算基準 */
+            .preview-area {
+                padding-bottom: 30px;
+            }
+        }
+
+        @media print {
+            .no-print { display: none !important; }
+            body { background: white; margin: 0; padding: 0;}
+            .sheet-scaler { transform: none !important; height: auto !important; margin: 0; transition: none; }
+            .sheet { box-shadow: none; page-break-after: always; padding: 10mm 12mm; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="top-banner no-print"></div>
+
+<div class="controls-wrapper no-print">
+    <div class="controls">
+        <h2>💬 諧音數字排列快手</h2>
+        <div style="font-weight: bold; margin-bottom: 12px; font-size: 1.05rem;">
+            <a href="https://www.facebook.com/profile.php?id=100063748491881" target="_blank" style="color: var(--primary-color); text-decoration: none;">設計者：鍾孟修 職能治療師</a>
+        </div>
+        <div class="designer-info">
+            <b>遊戲特色：</b>本版本題目經過特製，<b>「答案數字絕不重複」</b>且<b>「文字不含數字」</b>，難度與直覺性更加提升！<br>
+            <b>視覺升級：</b>數字全面改版為高品質 <b>Twemoji 圖像</b>，牌卡升級為正方形，文字極大化，對長輩與孩童更友善。<br>
+            <b>遊戲準備：</b>請列印第一頁「0~9 數字牌卡」並剪下。<b>因為數字不重複，每位玩家剛好只需要「1套」0~9 數字牌即可遊玩喔！</b><br>
+            <b>遊戲玩法：</b>主持人翻開「題目卡」，玩家需聯想並用數字牌排出對應的數字密碼。<br>
+            <b style="color: var(--accent-color);">團體搶答：</b>最先排完正確順序並按下「桌鈴」的玩家獲勝！主持人可使用「解答卡」來核對答案。
+        </div>
+
+        <div id="msgBox"></div>
+
+        <div class="control-grid">
+            <div class="control-group">
+                <label>📝 牌卡標題</label>
+                <input type="text" id="titleInput" value="諧音數字排列快手">
+            </div>
+            <div class="control-group">
+                <label>📄 產生「0~9 數字牌卡(配件)」份數</label>
+                <input type="number" id="pageCount" value="1" min="1" max="15">
+            </div>
+        </div>
+
+        <div class="btn-group">
+            <button class="gen-btn" onclick="startGeneration()">✨ 產生不重複題卡</button>
+            <button class="print-btn" onclick="window.print()">🖨️ 直接列印 (電腦推薦)</button>
+            <button class="pdf-btn" id="pdfBtn" onclick="downloadPDF()">📱 下載 PDF (手機推薦)</button>
+        </div>
+    </div>
+</div>
+
+<div id="loadingOverlay">
+    <div class="spinner"></div>
+    <div style="margin-top: 24px; font-weight: bold; font-size: 18px; color: var(--dark-color); text-align: center; padding: 0 20px;" id="loadingText">正在生成諧音密碼與繪製圖示...</div>
+</div>
+
+<div class="preview-area" id="output"></div>
+<div id="hidden-capture"></div>
+
+<script>
+    // --- 儲存預載的 PNG Base64 資料 ---
+    const twemojiDataURIs = {};
+
+    // --- 預載 Twemoji SVG 並利用 Canvas 轉為原生 PNG ---
+    // 徹底解決 html2canvas 無法正確縮放 SVG (導致破圖、出現藍色巨大缺角) 的問題
+    async function preloadTwemoji() {
+        const codepoints = {
+            '0': '30-20e3', '1': '31-20e3', '2': '32-20e3', '3': '33-20e3', '4': '34-20e3',
+            '5': '35-20e3', '6': '36-20e3', '7': '37-20e3', '8': '38-20e3', '9': '39-20e3'
+        };
+        const baseUrl = "https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/svg/";
+        
+        const promises = Object.keys(codepoints).map(async (num) => {
+            try {
+                const response = await fetch(`${baseUrl}${codepoints[num]}.svg`);
+                let svgText = await response.text();
+                
+                // 1. 強制賦予明確的高解析度像素寬高 (Twemoji 預設沒有 width/height)
+                if (!svgText.includes('width=')) {
+                    svgText = svgText.replace('<svg ', '<svg width="512" height="512" ');
+                } else {
+                    svgText = svgText.replace(/width="[^"]+"/, 'width="512"');
+                    svgText = svgText.replace(/height="[^"]+"/, 'height="512"');
+                }
+                
+                // 2. 將 SVG 轉碼為 Data URI
+                const svgBase64 = btoa(unescape(encodeURIComponent(svgText)));
+                const svgDataUrl = `data:image/svg+xml;base64,${svgBase64}`;
+                
+                // 3. 透過 Canvas 把 SVG 畫出來，再輸出成瀏覽器與 PDF 套件支援度最完美的 PNG
+                twemojiDataURIs[num] = await new Promise((resolve) => {
+                    const img = new Image();
+                    img.crossOrigin = 'anonymous';
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        canvas.width = 512;
+                        canvas.height = 512;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, 512, 512);
+                        resolve(canvas.toDataURL('image/png'));
+                    };
+                    img.onerror = () => {
+                        console.warn("轉檔失敗，退回 SVG", num);
+                        resolve(svgDataUrl);
+                    };
+                    img.src = svgDataUrl;
+                });
+            } catch (e) {
+                console.error("圖示載入失敗", num, e);
+            }
+        });
+        
+        await Promise.all(promises);
+    }
+
+    // --- 獲取 Twemoji API 圖片 HTML ---
+    function getTwemojiImg(numStr, cssClass) {
+        // 直接使用轉檔好的完美 PNG 圖片
+        return `<img src="${twemojiDataURIs[numStr]}" class="twemoji ${cssClass}" alt="${numStr}" />`;
+    }
+
+    // --- 內建諧音密碼字典 (擴充至 40 題) ---
+    const slangDictionary = [
+        { text: "我愛你", num: "520" }, { text: "我想你", num: "530" }, { text: "就愛你", num: "920" },
+        { text: "就是愛你", num: "9420" }, { text: "其實我愛你", num: "74520" }, { text: "我已不愛你", num: "51820" },
+        { text: "氣死我了", num: "7456" }, { text: "就是有鬆", num: "9453" }, { text: "愛相隨", num: "234" },
+        { text: "想死你了", num: "3406" }, { text: "是我啦", num: "456" }, { text: "我想吃", num: "537" },
+        { text: "愛你喔", num: "205" }, { text: "你愛我", num: "025" }, { text: "我餓囉", num: "526" },
+        { text: "走吧", num: "98" }, { text: "閃啦", num: "36" }, { text: "無聊", num: "56" },
+        { text: "我也是", num: "524" }, { text: "我愛老婆", num: "5268" }, { text: "我生氣了", num: "5376" },
+        { text: "相思病", num: "340" }, { text: "不管你", num: "840" }, { text: "氣死人", num: "740" },
+        { text: "你找我", num: "095" }, { text: "就是帥", num: "943" }, { text: "找我去", num: "957" },
+        { text: "你想我", num: "035" }, { text: "我想溜", num: "536" }, { text: "吃飽走", num: "789" },
+        { text: "我愛酒", num: "529" }, { text: "你愛吃", num: "027" }, { text: "我找你", num: "590" },
+        { text: "你走吧", num: "098" }, { text: "就愛吃", num: "927" }, { text: "愛死你", num: "240" },
+        { text: "你餓嗎", num: "028" }, { text: "去死吧", num: "748" }, { text: "就是狂", num: "948" },
+        { text: "愛死我", num: "245" }
+    ];
+
+    // 洗牌演算法
+    function shuffleArray(array) {
+        let newArr = [...array];
+        for (let i = newArr.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [newArr[i], newArr[j]] = [newArr[j], newArr[i]];
+        }
+        return newArr;
+    }
+
+    function showMessage(text, type = 'error') {
+        const msgBox = document.getElementById('msgBox');
+        msgBox.innerText = text;
+        msgBox.style.display = 'block';
+        msgBox.style.backgroundColor = type === 'error' ? '#fee2e2' : '#e0e7ff';
+        msgBox.style.color = type === 'error' ? '#b91c1c' : '#3730a3';
+        setTimeout(() => msgBox.style.display = 'none', 3000);
+    }
+
+    // --- UI 渲染邏輯 ---
+
+    async function startGeneration() {
+        const accessoryPages = Math.max(1, parseInt(document.getElementById('pageCount').value) || 1);
+        const output = document.getElementById('output');
+        const overlay = document.getElementById('loadingOverlay');
+        const title = document.getElementById('titleInput').value || "諧音數字排列快手";
+        
+        output.innerHTML = '';
+        overlay.style.display = 'flex';
+        document.getElementById('loadingText').innerText = "正在生成諧音密碼與排版...";
+
+        // 讓 UI 有時間渲染 Loading 畫面
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        try {
+            // 1. 根據設定份數，產生實體數字牌卡 (0-9)
+            for (let i = 0; i < accessoryPages; i++) {
+                output.appendChild(renderNumberCardsPage(title, i + 1));
+            }
+
+            // 2. 準備 40 題的題目池 (將字典打亂)
+            let questionPool = shuffleArray(slangDictionary).slice(0, 40); 
+            const puzzlesPerPage = 10; 
+            const totalQuestionPages = Math.ceil(questionPool.length / puzzlesPerPage);
+
+            // 3. 固定批次產生所有「題目卡」與「解答卡」
+            for (let p = 0; p < totalQuestionPages; p++) {
+                let pagePuzzles = questionPool.slice(p * puzzlesPerPage, (p + 1) * puzzlesPerPage);
+                let startIndex = p * puzzlesPerPage + 1;
+                
+                output.appendChild(renderQuestionPage(title, pagePuzzles, p + 1, startIndex, false));
+                output.appendChild(renderQuestionPage(title, pagePuzzles, p + 1, startIndex, true));
+            }
+            
+            // 確保所有圖片加載後再調整縮放
+            setTimeout(() => {
+                updateScale();
+                showMessage(`✨ 成功產生 ${accessoryPages} 份數字牌卡，以及 40 題專屬題庫！`, "success");
+                overlay.style.display = 'none';
+            }, 300);
+
+        } catch (error) {
+            console.error(error);
+            showMessage("產生過程發生錯誤，請重試。", "error");
+            overlay.style.display = 'none';
+        } 
+    }
+
+    // 渲染第一頁：剪裁用的實體數字牌卡 (0-9) 
+    function renderNumberCardsPage(title, pageNum) {
+        const scaler = document.createElement('div');
+        scaler.className = 'sheet-scaler';
+        const sheet = document.createElement('div');
+        sheet.className = 'sheet';
+
+        const cardsHTML = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'].map(numStr => `
+            <div class="num-card-large">
+                ${getTwemojiImg(numStr, 'twemoji-large')}
+            </div>
+        `).join('');
+
+        sheet.innerHTML = `
+            <div class="sheet-header">
+                <div class="sheet-title">${title} - 玩家數字牌卡 (0-9)</div>
+                <div class="sheet-info">
+                    <span>沿虛線剪下。因為題目數字完全不重複，每位玩家剛好只需要發放 1 套即可遊玩！</span>
+                </div>
+            </div>
+            
+            <div class="number-cards-grid">
+                ${cardsHTML}
+            </div>
+
+            <div class="sheet-footer">
+                <span>配件卷 - 第 ${pageNum} 份</span>
+                <span>設計者：鍾孟修 職能治療師</span>
+            </div>
+        `;
+        scaler.appendChild(sheet);
+        return scaler;
+    }
+
+    // 渲染題目卡或解答卡頁面
+    function renderQuestionPage(title, puzzles, pageNum, startIndex, isAnswerPage) {
+        const scaler = document.createElement('div');
+        scaler.className = 'sheet-scaler';
+        const sheet = document.createElement('div');
+        sheet.className = 'sheet';
+
+        const cardsHTML = puzzles.map((item, idx) => {
+            let pid = startIndex + idx;
+            let numString = item.num;
+            let numsArray = numString.split('');
+            
+            let seqHTML = '';
+            if (isAnswerPage) {
+                seqHTML = numsArray.map(n => `<div class="filled-box">${getTwemojiImg(n, 'twemoji-small')}</div>`).join('');
+            } else {
+                seqHTML = numsArray.map(() => `<div class="empty-box"></div>`).join('');
+            }
+
+            let cardType = isAnswerPage ? '解答' : '題目';
+            let bgStyle = isAnswerPage ? 'background: #fdf2f8; border-color: #fbcfe8;' : '';
+
+            return `
+                <div class="q-card" style="${bgStyle}">
+                    <div class="q-card-header">${cardType} #${pid}</div>
+                    <div class="q-text">${item.text}</div>
+                    <div class="q-seq">
+                        ${seqHTML}
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        let pageTitle = isAnswerPage ? `${title} - 主持人解答卡` : `${title} - 玩家題目卡`;
+        let instructionStr = isAnswerPage 
+            ? "核對任務：請主持人使用此卡，核對玩家排出的數字密碼是否正確！" 
+            : "任務：請玩家聯想卡片文字代表的數字，並用實體牌卡排在桌面上！";
+
+        sheet.innerHTML = `
+            <div class="sheet-header">
+                <div class="sheet-title">${pageTitle}</div>
+                <div class="sheet-info">
+                    <span style="${isAnswerPage ? 'color: var(--accent-color);' : ''}">${instructionStr}</span>
+                </div>
+            </div>
+            
+            <div class="question-cards-grid">
+                ${cardsHTML}
+            </div>
+
+            <div class="sheet-footer">
+                <span>${isAnswerPage ? '解答卷' : '題目卷'} - 第 ${pageNum} 組</span> 
+                <span>設計者：鍾孟修 職能治療師</span>
+            </div>
+        `;
+        scaler.appendChild(sheet);
+        return scaler;
+    }
+
+    function updateScale() {
+        const previewArea = document.querySelector('.preview-area');
+        if (!previewArea) return;
+        
+        // 取得容器寬度，並給予更安全的邊距 (針對手機)
+        const isMobile = window.innerWidth <= 768;
+        const paddingOffset = isMobile ? 30 : 50; 
+        const containerWidth = previewArea.clientWidth - paddingOffset;
+        
+        const scalers = document.querySelectorAll('.sheet-scaler');
+        if (scalers.length === 0) return;
+        
+        const sheetWidth = 210 * 3.7795; // A4 寬度轉 pixel (以 96dpi 計)
+        let scale = containerWidth / sheetWidth;
+        if (scale > 1) scale = 1; 
+        
+        scalers.forEach(s => {
+            s.style.transform = `scale(${scale})`;
+            // 動態調整高度，避免縮放後下方留有過多空白或擠壓
+            s.style.height = (297 * 3.7795 * scale) + "px";
+        });
+    }
+
+    async function downloadPDF() {
+        const { jsPDF } = window.jspdf;
+        const btn = document.getElementById('pdfBtn');
+        const sheets = document.querySelectorAll('.sheet');
+        const hidden = document.getElementById('hidden-capture');
+        
+        if (sheets.length === 0) {
+            showMessage("請先點擊「產生不重複題卡」再下載 PDF", "error");
+            return;
+        }
+        
+        btn.disabled = true;
+        document.getElementById('loadingOverlay').style.display = 'flex';
+        document.getElementById('loadingText').innerText = "正在為您繪製高畫質 PDF，這可能需要幾秒鐘...";
+
+        try {
+            // 短暫等待讓 loading 畫面先出來
+            await new Promise(resolve => setTimeout(resolve, 50)); 
+            
+            const pdf = new jsPDF('p', 'mm', 'a4');
+            for (let i = 0; i < sheets.length; i++) {
+                const clone = sheets[i].cloneNode(true);
+                clone.style.transform = "none";
+                hidden.appendChild(clone);
+                
+                // useCORS 確保擷取到外部圖示
+                const canvas = await html2canvas(clone, { scale: 2, useCORS: true, logging: false }); 
+                hidden.removeChild(clone);
+                
+                const imgData = canvas.toDataURL('image/jpeg', 0.85);
+                if (i > 0) pdf.addPage();
+                pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297);
+            }
+            pdf.save('大腦體操_諧音數字排列快手.pdf');
+            showMessage("✅ PDF 下載完成！", "success");
+        } catch (e) {
+            console.error(e);
+            showMessage("轉換 PDF 時發生錯誤。建議使用瀏覽器的「直接列印 -> 另存 PDF」。", "error");
+        } finally {
+            btn.disabled = false;
+            document.getElementById('loadingOverlay').style.display = 'none';
+        }
+    }
+
+    // 監聽視窗變化，自動重算 A4 紙張的縮放比例
+    window.addEventListener('resize', () => {
+        requestAnimationFrame(updateScale);
+    });
+    
+    // 初始化產生預設題目
+    window.onload = async () => {
+        const overlay = document.getElementById('loadingOverlay');
+        const loadingText = document.getElementById('loadingText');
+        
+        overlay.style.display = 'flex';
+        loadingText.innerText = "正在載入高畫質圖示引擎 (首次進入需時數秒)...";
+        
+        // 確保轉檔前所有圖片都已載入、轉換為高解析度 PNG Base64
+        await preloadTwemoji(); 
+        
+        startGeneration();
+    };
+</script>
+
+</body>
+</html>
